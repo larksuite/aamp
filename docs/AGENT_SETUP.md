@@ -414,11 +414,11 @@ trimmed, lowercase tenant key `<key>`:
    applying these rules.
 
 For example, `project-alpha` produces
-`meego-project-alpha@meshmail.ai` for the `meego@meshmail.ai` parent, while a
-key containing an underscore uses the hash form. If the Meego parent is not
-known, ask which integration address is configured. When both hosted Meego
-entry points are in use, add the derived policy for both parents for each
-requested `project_key`.
+`meego-project-alpha@meshmail.ai` for the `meego@meshmail.ai` parent, while
+`proj_123` produces `meego-d3d3b2ee81d586bb32980382@meshmail.ai` because the
+underscore requires the hash form. If the Meego parent is not known, ask which
+integration address is configured. When both hosted Meego entry points are in
+use, add the derived policy for both parents for each requested `project_key`.
 
 The per-tenant senders take effect for new Meego and Base dispatches at
 **2026-12-19 20:00 Asia/Shanghai (12:00 UTC)**. Before that time, and for
