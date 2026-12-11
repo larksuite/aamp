@@ -29,7 +29,7 @@ For each requested local agent:
    - AAMP mailbox email
    - pairing code and `aamp://connect?...` URL, if pairing was created
    - runtime status, normally `running`
-   - whether Meego, Base, or GitHub senders were approved, if applicable
+   - which Meego spaces, Bases, or GitHub senders were approved, if applicable
 
 Do not print SMTP passwords, mailbox tokens, credential JSON contents, web
 pairing URLs, log paths, process IDs, or start/stop commands in the final
@@ -379,19 +379,64 @@ the flows below to complete this.
 
 ### Automatic Product Sender Policies
 
-If the user says they want to use the agent from Meego, Base, or GitHub, add the
-matching `senderPolicies` directly during initialization. Tell the user that all
-requests from the named product are approved, and that they can provide more
-details later if they want fine-grained controls.
+Do not approve all Meego spaces or all Bases. If the user wants to use the agent
+from Meego or Base, first ask for the tenant identifier and wait for an answer:
 
-| Product mentioned by user | Sender policies to add |
-| --- | --- |
-| Meego / Feishu Project | `meego@meshmail.ai`, `feishu-project@meshmail.ai` |
-| Base / Lark Base | `lark-base@meshmail.ai` |
-| GitHub | `github@meshmail.ai` |
+- **Meego / Feishu Project:** ask for one or more Meego space `project_key`
+  values. A space name, work item ID, or project URL is not a substitute unless
+  the actual `project_key` can be resolved from it.
+- **Base / Lark Base:** ask for one or more Base `baseID` values used by the
+  Lark Base AAMP shortcut runtime. Do not substitute the `baseToken` found in a
+  `/base/<token>` browser URL, a `tableID`, or a record ID.
+- **GitHub:** no tenant identifier is required for the current product-level
+  `github@meshmail.ai` policy. Repository-scoped rules can be added separately
+  when the user provides them.
+
+Add one policy for every requested `project_key` or `baseID`, using the exact
+derived sender below. The child mailbox is provisioned automatically when the
+first task is sent; do not ask the user for a child mailbox password.
+
+| Product | Required input | Parent sender for the derivation |
+| --- | --- | --- |
+| Meego / Feishu Project | `project_key` | The Meego integration's parent mailbox, normally `meego@meshmail.ai` or `feishu-project@meshmail.ai`; custom deployments may use `MEEGO_AAMP_EMAIL` |
+| Base / Lark Base | `baseID` | `lark-base@meshmail.ai` |
+| GitHub | None for product-level access | `github@meshmail.ai` |
+
+To derive a sender from parent address `<parent-local>@<domain>` and the
+trimmed, lowercase tenant key `<key>`:
+
+1. If `key` matches `^[a-z0-9][a-z0-9-]*$` and `<parent-local>-<key>` is at most
+   64 characters, use `<parent-local>-<key>@<domain>`.
+2. Otherwise, use `<parent-local>-<sha256-hex-prefix>@<domain>`, where
+   `<sha256-hex-prefix>` is the first 24 hexadecimal characters of the SHA-256
+   digest of the lowercase key.
+3. A key longer than 256 characters is invalid. Do not truncate it before
+   applying these rules.
+
+For example, `project-alpha` produces
+`meego-project-alpha@meshmail.ai` for the `meego@meshmail.ai` parent, while a
+key containing an underscore uses the hash form. If the Meego parent is not
+known, ask which integration address is configured. When both hosted Meego
+entry points are in use, add the derived policy for both parents for each
+requested `project_key`.
+
+The per-tenant senders take effect for new Meego and Base dispatches at
+**2026-12-19 20:00 Asia/Shanghai (12:00 UTC)**. Before that time, and for
+existing tasks whose sender was already fixed, the integration can still use
+the legacy parent address. If setup must work during the transition, temporarily
+add the corresponding legacy parent (`meego@meshmail.ai`,
+`feishu-project@meshmail.ai`, or `lark-base@meshmail.ai`) in addition to the
+exact child policies. Keep that temporary parent policy until no pre-cutoff
+tasks can be resumed, then remove it. Do not use the legacy parent or a wildcard
+as a substitute for collecting the requested space keys or Base IDs.
+
+For defense in depth, the policy may also constrain the dispatch context to the
+same tenant value. Use `project_key` for Meego and the case-sensitive `baseID`
+key for Base.
 
 For example, if the user says "connect Codex to AAMP so I can use it from Meego
-and GitHub", initialize Codex with these senders:
+space `project-alpha` and GitHub", initialize Codex with policies for that
+space and GitHub:
 
 ```bash
 printf '%s\n' '{
@@ -400,8 +445,14 @@ printf '%s\n' '{
     {
       "name": "codex",
       "senderPolicies": [
-        { "sender": "meego@meshmail.ai" },
-        { "sender": "feishu-project@meshmail.ai" },
+        {
+          "sender": "meego-project-alpha@meshmail.ai",
+          "dispatchContextRules": { "project_key": ["project-alpha"] }
+        },
+        {
+          "sender": "feishu-project-project-alpha@meshmail.ai",
+          "dispatchContextRules": { "project_key": ["project-alpha"] }
+        },
         { "sender": "github@meshmail.ai" }
       ],
       "createPairing": true
@@ -410,8 +461,19 @@ printf '%s\n' '{
 }' | npx -y aamp-acp-bridge init --json --input -
 ```
 
-Use the same `senderPolicies` array with `aamp-cli-bridge` if you selected CLI
-Bridge instead of ACP Bridge.
+For a Base with runtime `baseID` `base123`, add:
+
+```json
+{
+  "sender": "lark-base-base123@meshmail.ai",
+  "dispatchContextRules": { "baseID": ["base123"] }
+}
+```
+
+If the actual key or ID requires the hash form, compute that sender instead of
+using the readable examples. Add a separate policy for every space or Base the
+user wants to approve. Use the same `senderPolicies` array with
+`aamp-cli-bridge` if you selected CLI Bridge instead of ACP Bridge.
 
 ### Pairing URL
 
@@ -541,19 +603,22 @@ Mailbox: codex-bridge-xxxx@meshmail.ai
 Pairing code: abc123xyz
 Pairing URL: aamp://connect?mailbox=codex-bridge-xxxx%40meshmail.ai&pair_code=abc123xyz
 Runtime: running
-[If applicable] Meego and GitHub access: approved all requests from Meego and GitHub.
+[If applicable] Meego access: approved project_key values `<keys>`.
+[If applicable] Base access: approved baseID values `<IDs>`.
+[If applicable] GitHub access: approved the GitHub sender.
 ```
 
 If the user did not mention Meego, Base, or GitHub, add one sentence:
 
 ```text
-If you want to use this agent from Meego, Base, or GitHub, tell me and I can add the related sender whitelist.
+If you want to use this agent from Meego, Base, or GitHub, tell me the Meego project key(s), Base ID(s), or GitHub access you want to approve.
 ```
 
-If the user did mention Meego, Base, or GitHub, add one sentence:
+If the user did mention Meego, Base, or GitHub, add one sentence summarizing only
+the exact spaces or Bases that were approved. For example:
 
 ```text
-I approved all requests from Meego / Base / GitHub. If you want finer control, tell me the project, repository, or context rules to enforce.
+I approved the specified Meego project key(s) and Base ID(s), plus GitHub. If you want to add another space or Base, provide its project_key or baseID.
 ```
 
 If setup fails, report the exact command that failed, the relevant error, and
