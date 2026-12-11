@@ -431,8 +431,9 @@ tasks can be resumed, then remove it. Do not use the legacy parent or a wildcard
 as a substitute for collecting the requested space keys or Base IDs.
 
 For defense in depth, the policy may also constrain the dispatch context to the
-same tenant value. Use `project_key` for Meego and the case-sensitive `baseID`
-key for Base.
+same tenant value. Use `project_key` for Meego and `baseID` for Base. Sender
+derivation lowercases the key, but `dispatchContextRules` must preserve the
+original trimmed value sent by the integration; Base IDs are case-sensitive.
 
 For example, if the user says "connect Codex to AAMP so I can use it from Meego
 space `project-alpha` and GitHub", initialize Codex with policies for that
