@@ -31,7 +31,9 @@ jobs:
           cache: npm
           cache-dependency-path: packages/sdks/nodejs/package-lock.json
       - run: npm ci
+      - run: npm run build
       - run: npm test
+      - run: npm run test:package
 
   python:
     name: Python SDK
